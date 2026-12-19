@@ -1,6 +1,5 @@
 # banking-platform
 
-
 A small banking backend built as a **modular monolith**: accounts, money
 transfers and JWT auth, with the module boundaries enforced by tests rather
 than by convention. Spring Boot + Postgres on the back, React on the front.
@@ -27,14 +26,20 @@ laid out in the [slice roadmap](docs/23-slice-roadmap.md).
 | 2 | Freeze / unfreeze / close | built |
 | 3 | Deposit / withdraw | built |
 | 4 | Transfer between accounts | built |
-| 5 | Auth — register, login, refresh, logout | built; not yet enforced on the account and payment endpoints |
+| 5 | Auth — register, login, refresh, logout | built; enforced on the fraud, notifications and reports endpoints, not yet on the account and payment endpoints |
 | 6 | Fraud detection (Kafka consumer) | built |
 | 7 | Notifications | built |
-| 8 | Reports (CQRS read side) | planned |
-| 9 | Hardening — rate limiting, least-privilege DB roles, headers | planned |
-| 10 | Extraction to services | planned |
+| 8 | Reports (CQRS read side) | built — monthly statements and transaction history projected from domain events ([ADR-006](docs/adr/06.md)) |
+| 9 | Auth enforcement on accounts + payments | in progress |
+| 10 | Membership tiers + tier-based transfer fees | planned — tier as data first, then a `TransferFeeCalculator` domain service |
+| 11 | Email authentication (DKIM / SPF / DMARC reject) | planned — design requirement for any outgoing-mail slice |
+| 12 | CSRF defenses | planned — anti-CSRF tokens, SameSite cookies, Origin/Referer checks, step-up authentication for sensitive actions |
+| 13 | Hardening — rate limiting, least-privilege DB roles, headers | planned |
+| 14 | Business continuity / disaster-recovery design | planned — exploration: BIA, recovery sites, RTO/RPO by banking function |
+| 15 | Extraction to services | planned |
 
-The frontend is still the Vite scaffold.
+The frontend has the account page with a shared Tabs component; the rest is
+still early.
 
 ## Getting started
 
@@ -69,11 +74,12 @@ cd packages/frontend && npm install && npm run dev
 Only infrastructure runs in Docker; both apps run natively for hot reload.
 The backend reads the repo-root `.env` itself, so there is nothing to export.
 
-Redis and Kafka are not used yet. When they are:
+Kafka is used by the fraud, notifications and reports slices; Redis is not
+used yet:
 
 ```bash
-docker compose --profile cache up -d     # + Redis
 docker compose --profile events up -d    # + Kafka
+docker compose --profile cache up -d     # + Redis
 ```
 
 ## Tests
@@ -111,6 +117,10 @@ Errors are RFC 7807 `ProblemDetail` responses. Full contract:
 | `POST` | `/api/accounts/{id}/deposit` · `/withdraw` | Move money in or out |
 | `POST` | `/api/payments/transfers` | Transfer between two accounts (idempotent) |
 | `GET`  | `/api/payments/transfers/{id}` | View a transfer |
+| `GET`  | `/api/fraud-alerts/{accountId}` | Fraud alerts for an account (authenticated) |
+| `GET`  | `/api/notifications` | My notifications (authenticated) |
+| `GET`  | `/api/reports/statements?accountId={id}&month=YYYY-MM` | Monthly statement (owner only) |
+| `GET`  | `/api/reports/transactions?accountId={id}&from={date}&to={date}` | Transaction history (owner only) |
 
 ## Architecture
 
@@ -134,21 +144,35 @@ Three rules fail the build if broken:
 3. Contexts do not depend on each other, only on `shared`. Cross-context
    references are by id, and communication goes through published ports and
    events — `payments` moves money without importing `accounts.domain`.
+   A context may depend on another context's `application.port` package only
+   ([ADR-003](docs/adr/03.md), decision 2).
 
-The point of rule 3 is slice 10: if the seams are real, extracting a context
+The point of rule 3 is slice 15: if the seams are real, extracting a context
 into its own service is a deployment change, not a rewrite.
 
+## Automation: every commit drafted its own LinkedIn post (retired)
 
-## Automation: every commit drafts its own LinkedIn post
+This repository was connected to a workflow I built with **n8n** (self-hosted
+on Render):
 
-This repository is connected to a workflow I built with **n8n** (self-hosted on Render):
+1. A **GitHub webhook** fired on every push to this repo.
+2. The workflow fetched the commit — message and full diff — from the GitHub
+   API and passed it to the **Google Gemini API** under a no-invention prompt:
+   only facts present in the commit data.
+3. Gemini drafted a short first-person LinkedIn post about the change — one
+   engineering decision per post, in my voice.
+4. The draft arrived in **Telegram** with an Approve button, and the workflow
+   waited. Only my Approve tap published it to LinkedIn through the API.
+   Nothing was ever posted without my approval.
 
-1. A **GitHub webhook** fires on every push to this repo.
-2. An n8n workflow receives the push and passes the commit message and changed files to the **Google Gemini API**.
-3. Gemini drafts a short first-person LinkedIn post about the change — one engineering decision per post, in my voice.
-4. The draft arrives in **Telegram** with Approve / Skip buttons, and the workflow waits. Only my Approve tap publishes it to LinkedIn through the API — a Skip discards it. Nothing is ever posted without my approval.
+It worked — the last two posts of that period were its output, and feeding
+the model the diff instead of just the commit message made the drafts
+accurate. I retired it in November 2026: on a free tier that sleeps, I was
+spending more time waking the server than implementing slices. The workflow
+and the lesson are preserved; it can be revived on always-on hosting.
 
-Stack: n8n · GitHub Webhooks · Google Gemini API · Telegram Bot API · LinkedIn API · Docker on Render
+Stack: n8n · GitHub Webhooks · Google Gemini API · Telegram Bot API ·
+LinkedIn API · Docker on Render
 
 ## Docs
 
@@ -170,3 +194,5 @@ Decisions:
 - [ADR-002](docs/adr/02.md) — Flyway migrations, JPA on the aggregate, Testcontainers
 - [ADR-003](docs/adr/03.md) — Transfers: cross-context calls, atomicity, idempotency
 - [ADR-004](docs/adr/04.md) — Auth: token strategy, key custody, privilege separation
+- [ADR-005](docs/adr/05.md) — Account ownership lookup through a published port
+- [ADR-006](docs/adr/06.md) — Reports build their read model by projecting domain events
