@@ -35,7 +35,7 @@ class AccountLedgerAdapter implements AccountLedger {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void moveMoney(UUID fromAccountId, UUID toAccountId, Money amount) {
+    public void moveMoney(UUID fromAccountId, UUID toAccountId, Money amount,  UUID requiredOwnerOfSource) {
         if (fromAccountId.equals(toAccountId)) {
             throw new IllegalArgumentException(
                 "cannot move money to the same account"
@@ -57,6 +57,11 @@ class AccountLedgerAdapter implements AccountLedger {
 
         Account source = fromIsLower ? lower : higher;
         Account target = fromIsLower ? higher : lower;
+
+
+        if (!source.isOwnedBy(requiredOwnerOfSource)) {
+            throw new AccountNotFoundException(fromAccountId);
+        }
 
         // Withdraw first: insufficient funds and a frozen source both refuse
         // here, before anything has been credited.

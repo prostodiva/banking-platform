@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 import java.util.UUID;
+import jakarta.persistence.UniqueConstraint;
 
 /**
  * A movement of money that <em>already happened</em> — not a workflow (ADR-003 §4).
@@ -23,7 +24,13 @@ import java.util.UUID;
  * bounded context, reached by id only.
  */
 @Entity
-@Table(name = "transfers")
+@Table(
+    name = "transfers",
+    uniqueConstraints = @UniqueConstraint(
+        name = "uq_transfers_caller_idempotency_key",
+        columnNames = {"caller_id", "idempotency_key"}
+    )
+)
 public class Transfer {
 
     /** Matches varchar(64) in V4; a longer key is the client's bug, not a DB error. */
@@ -31,6 +38,9 @@ public class Transfer {
 
     @Id
     private UUID id;
+
+    @Column(name = "caller_id", nullable = false, updatable = false)
+    private UUID callerId;
 
     @Column(name = "from_account_id", nullable = false, updatable = false)
     private UUID fromAccountId;
@@ -57,7 +67,6 @@ public class Transfer {
     @Column(
         name = "idempotency_key",
         nullable = false,
-        unique = true,
         updatable = false
     )
     private String idempotencyKey;
@@ -70,11 +79,15 @@ public class Transfer {
     }
 
     private Transfer(
+        UUID callerId,
         UUID fromAccountId,
         UUID toAccountId,
         Money amount,
         String idempotencyKey
     ) {
+        if (callerId == null) {
+            throw new IllegalArgumentException("callerId is required");
+        }
         if (fromAccountId == null) {
             throw new IllegalArgumentException("fromAccountId is required");
         }
@@ -105,6 +118,7 @@ public class Transfer {
             );
         }
 
+        this.callerId = callerId;
         this.id = UUID.randomUUID();
         this.fromAccountId = fromAccountId;
         this.toAccountId = toAccountId;
@@ -115,12 +129,13 @@ public class Transfer {
 
     /** The only way to create one: past tense, because the money has moved. */
     public static Transfer record(
+        UUID callerId,
         UUID fromAccountId,
         UUID toAccountId,
         Money amount,
         String idempotencyKey
     ) {
-        return new Transfer(fromAccountId, toAccountId, amount, idempotencyKey);
+        return new Transfer(callerId, fromAccountId, toAccountId, amount, idempotencyKey);
     }
 
     /**
@@ -134,6 +149,10 @@ public class Transfer {
             this.toAccountId.equals(toAccountId) &&
             this.amount.equals(amount)
         );
+    }
+
+    public UUID getCallerId() {
+        return callerId;
     }
 
     public UUID getId() {

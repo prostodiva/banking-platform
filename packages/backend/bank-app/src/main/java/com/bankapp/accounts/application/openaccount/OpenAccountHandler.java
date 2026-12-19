@@ -26,7 +26,7 @@ public class OpenAccountHandler {
     public OpenAccountResult handle(OpenAccountCommand command) {
         AccountNumber accountNumber = uniqueAccountNumber();
         Account account = Account.open(
-            command.ownerId(),
+            command.callerId(),
             command.type(),
             command.currencyCode(),
             accountNumber

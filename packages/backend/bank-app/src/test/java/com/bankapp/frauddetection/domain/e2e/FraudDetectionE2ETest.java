@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bankapp.AbstractE2ETest;
 import com.bankapp.accounts.api.dto.AccountResponse;
+import com.bankapp.auth.api.dto.AuthResponse;
 import com.bankapp.frauddetection.api.dto.FraudAlertResponse;
 import com.bankapp.frauddetection.infrastructure.events.PaymentCompletedMessage;
 import java.math.BigDecimal;
@@ -12,23 +13,26 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.web.servlet.client.RestTestClient;
 import com.bankapp.payments.api.dto.TransferResponse;
 import org.springframework.core.ParameterizedTypeReference;
 
 @TestPropertySource(properties = "fraud.large-payment-threshold=10000")
 class FraudDetectionE2ETest extends AbstractE2ETest {
 
-    private static final String DEV_USER_ID =
-        "11111111-1111-1111-1111-111111111111";
+    private AuthResponse session;
 
-    @Autowired
-    private RestTestClient client;
+    @BeforeEach
+    void registerCustomer() {
+        session = registerNewUser();
+    }
+
+
 
     @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
@@ -82,6 +86,7 @@ class FraudDetectionE2ETest extends AbstractE2ETest {
 
         client.post()
             .uri("/api/payments/transfers")
+            .header("Authorization", bearer(session))
             .header("Idempotency-Key", UUID.randomUUID().toString())
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
@@ -102,9 +107,9 @@ class FraudDetectionE2ETest extends AbstractE2ETest {
         return client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "ownerId", DEV_USER_ID,
                 "type", "CHECKING",
                 "currencyCode", "USD"
             ))
@@ -120,6 +125,7 @@ class FraudDetectionE2ETest extends AbstractE2ETest {
         return client
             .post()
             .uri("/api/accounts/{id}/deposit", account.id())
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
                 "amount", new BigDecimal(amount),
@@ -136,6 +142,7 @@ class FraudDetectionE2ETest extends AbstractE2ETest {
         TransferResponse response = client
             .post()
             .uri("/api/payments/transfers")
+            .header("Authorization", bearer(session))
             .header("Idempotency-Key", UUID.randomUUID().toString())
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
@@ -156,6 +163,7 @@ class FraudDetectionE2ETest extends AbstractE2ETest {
         return client
             .get()
             .uri("/api/fraud-alerts/{id}", accountId)
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus().isOk()
             .expectBody(new ParameterizedTypeReference<List<FraudAlertResponse>>() {})

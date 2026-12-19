@@ -19,6 +19,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.bankapp.accounts.application.port.AccountOwnershipQuery;
+import com.bankapp.payments.domain.Transfer;
+import com.bankapp.payments.application.gettransfer.GetTransferQuery;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @RestController
 @RequestMapping("/api/payments/transfers")
@@ -45,11 +50,13 @@ public class TransferController {
      */
     @PostMapping
     public ResponseEntity<TransferResponse> transfer(
+        @AuthenticationPrincipal Jwt jwt,
         @RequestHeader("Idempotency-Key") String idempotencyKey,
         @Valid @RequestBody TransferRequest request
     ) {
         TransferMoneyResult result = transferMoney.handle(
             new TransferMoneyCommand(
+                UUID.fromString(jwt.getSubject()),
                 request.fromAccountId(),
                 request.toAccountId(),
                 request.amount(),
@@ -69,9 +76,12 @@ public class TransferController {
      * 404 leaves a client following a stale Location header with nothing to parse.
      */
     @GetMapping("/{id}")
-    public ResponseEntity<TransferResponse> get(@PathVariable UUID id) {
+    public ResponseEntity<TransferResponse> get(
+        @PathVariable UUID id,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
         TransferView view = getTransfer
-            .handle(id)
+            .handle(new GetTransferQuery(id, UUID.fromString(jwt.getSubject())))
             .orElseThrow(() -> new TransferNotFoundException(id));
 
         return ResponseEntity.ok(TransferResponse.from(view));

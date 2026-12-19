@@ -42,14 +42,17 @@ public class TransferMoneyHandler {
 
         // Replay path: this key already ran. Return what it returned — no second
         // movement, and no second event (ADR-003 §5).
-        Optional<Transfer> alreadyRecorded = transfers.findByIdempotencyKey(
-            command.idempotencyKey()
-        );
+        Optional<Transfer> alreadyRecorded =
+            transfers.findByCallerIdAndIdempotencyKey(
+                command.callerId(),
+                command.idempotencyKey()
+            );
         if (alreadyRecorded.isPresent()) {
             return replay(alreadyRecorded.get(), command, amount);
         }
 
         Transfer transfer = Transfer.record(
+            command.callerId(),
             command.fromAccountId(),
             command.toAccountId(),
             amount,
@@ -62,7 +65,8 @@ public class TransferMoneyHandler {
         ledger.moveMoney(
             command.fromAccountId(),
             command.toAccountId(),
-            amount
+            amount,
+            command.callerId()
         );
         transfers.save(transfer);
 

@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.core.ParameterizedTypeReference;
 
 
@@ -30,8 +29,6 @@ class NotificationsE2ETest extends AbstractE2ETest {
 
     private static final String PASSWORD = "correct horse battery";
 
-    @Autowired
-    private RestTestClient client;
 
     @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
@@ -54,13 +51,13 @@ class NotificationsE2ETest extends AbstractE2ETest {
             .getResponseBody();
     }
 
-    private AccountResponse openAccount(UUID ownerId) {
+    private AccountResponse openAccount(AuthResponse owner) {
         return client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(owner))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "ownerId", ownerId.toString(),
                 "type", "CHECKING",
                 "currencyCode", "USD"
             ))
@@ -72,11 +69,12 @@ class NotificationsE2ETest extends AbstractE2ETest {
             .getResponseBody();
     }
 
-    private AccountResponse fundedAccount(UUID ownerId, String amount) {
-        AccountResponse account = openAccount(ownerId);
+    private AccountResponse fundedAccount(AuthResponse owner, String amount) {
+        AccountResponse account = openAccount(owner);
         client
             .post()
             .uri("/api/accounts/" + account.id() + "/deposit")
+            .header("Authorization", bearer(owner))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("amount", new BigDecimal(amount), "currencyCode", "USD"))
             .exchange()
@@ -86,7 +84,7 @@ class NotificationsE2ETest extends AbstractE2ETest {
     }
 
 
-    private void transfer(UUID from, UUID to, String amount) {
+    private void transfer(AuthResponse sender, UUID from, UUID to, String amount) {
         Map<String, Object> body = new HashMap<>();
         body.put("fromAccountId", from);
         body.put("toAccountId", to);
@@ -96,6 +94,7 @@ class NotificationsE2ETest extends AbstractE2ETest {
         client
             .post()
             .uri("/api/payments/transfers")
+            .header("Authorization", bearer(sender))
             .contentType(MediaType.APPLICATION_JSON)
             .header("Idempotency-Key", UUID.randomUUID().toString())
             .body(body)
@@ -150,10 +149,10 @@ class NotificationsE2ETest extends AbstractE2ETest {
     void largeTransferCreatesANotificationForTheSender() throws Exception {
         AuthResponse sender = register();
         AuthResponse receiver = register();
-        AccountResponse from = fundedAccount(sender.userId(), "20000");
-        AccountResponse to = openAccount(receiver.userId());
+        AccountResponse from = fundedAccount(sender, "20000");
+        AccountResponse to = openAccount(receiver);
 
-        transfer(from.id(), to.id(), "15000");
+        transfer(sender, from.id(), to.id(), "15000");
 
         List<NotificationResponse> notifications = awaitNotifications(
             sender.accessToken(), 1
@@ -169,7 +168,7 @@ class NotificationsE2ETest extends AbstractE2ETest {
     @Test
     void duplicateEventDeliveryCreatesExactlyOneNotification() throws Exception {
         AuthResponse user = register();
-        AccountResponse account = fundedAccount(user.userId(), "20000");
+        AccountResponse account = fundedAccount(user, "20000");
         UUID alertId = UUID.randomUUID();
 
         sendAlert(alertId, account.id(), "15000");
@@ -183,7 +182,7 @@ class NotificationsE2ETest extends AbstractE2ETest {
     @Test
     void malformedEventIsSkippedAndLaterEventsStillProcessed() throws Exception {
         AuthResponse user = register();
-        AccountResponse account = fundedAccount(user.userId(), "20000");
+        AccountResponse account = fundedAccount(user, "20000");
 
         sendAlert(null, account.id(), "15000");
         sendAlert(UUID.randomUUID(), account.id(), "15000");
@@ -195,7 +194,7 @@ class NotificationsE2ETest extends AbstractE2ETest {
     void usersSeeOnlyTheirOwnNotifications() throws Exception {
         AuthResponse owner = register();
         AuthResponse other = register();
-        AccountResponse account = fundedAccount(owner.userId(), "20000");
+        AccountResponse account = fundedAccount(owner, "20000");
 
         sendAlert(UUID.randomUUID(), account.id(), "15000");
 

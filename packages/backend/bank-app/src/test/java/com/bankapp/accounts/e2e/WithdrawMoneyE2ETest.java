@@ -6,37 +6,32 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
+import com.bankapp.AbstractE2ETest;
+import com.bankapp.auth.api.dto.AuthResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import com.bankapp.TestcontainersConfiguration;
 import com.bankapp.accounts.api.dto.AccountResponse;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(TestcontainersConfiguration.class)
-@AutoConfigureRestTestClient
-public class WithdrawMoneyE2ETest {
+public class WithdrawMoneyE2ETest extends AbstractE2ETest {
 
-    @Autowired
-    private RestTestClient client;
+    private AuthResponse session;
 
-    private static final String DEV_USER_ID =
-        "11111111-1111-1111-1111-111111111111";
+    @BeforeEach
+    void registerCustomer() {
+        session = registerNewUser();
+    }
 
     private AccountResponse openAccount() {
         return client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 Map.of(
-                    "ownerId",
-                    DEV_USER_ID,
                     "type",
                     "CHECKING",
                     "currencyCode",
@@ -57,6 +52,7 @@ public class WithdrawMoneyE2ETest {
         return client
             .post()
             .uri("/api/accounts/" + account.id() + "/deposit")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("amount", new BigDecimal(amount), "currencyCode", "USD"))
             .exchange()
@@ -75,6 +71,7 @@ public class WithdrawMoneyE2ETest {
         return client
             .post()
             .uri("/api/accounts/" + accountId + "/withdraw")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 Map.of(
@@ -99,6 +96,7 @@ public class WithdrawMoneyE2ETest {
         AccountResponse after = client
             .get()
             .uri("/api/accounts/" + account.id())
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus()
             .isOk()
@@ -119,6 +117,7 @@ public class WithdrawMoneyE2ETest {
         AccountResponse after = client
             .get()
             .uri("/api/accounts/" + account.id())
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus()
             .isOk()
@@ -138,6 +137,7 @@ public class WithdrawMoneyE2ETest {
         client
             .post()
             .uri("/api/accounts/" + account.id() + "/close")
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus()
             .isOk();
@@ -153,6 +153,7 @@ public class WithdrawMoneyE2ETest {
         client
             .post()
             .uri("/api/accounts/" + account.id() + "/freeze")
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus()
             .isOk();

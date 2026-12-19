@@ -96,6 +96,7 @@ public class Account {
         return new Account(ownerId, type, currencyCode, accountNumber);
     }
 
+
     public void freeze() {
         if (status != AccountStatus.ACTIVE) {
             throw new IllegalStateException(
@@ -165,6 +166,10 @@ public class Account {
         }
 
         this.balance = remaining;
+    }
+
+    public boolean isOwnedBy(UUID candidate) {
+        return ownerId.equals(candidate);
     }
 
     public UUID getId() {

@@ -17,5 +17,5 @@ public interface TransferRepository {
      * second one after a unique-index violation — that re-read cannot run in a
      * transaction already marked rollback-only.
      */
-    Optional<Transfer> findByIdempotencyKey(String idempotencyKey);
+    Optional<Transfer> findByCallerIdAndIdempotencyKey(UUID callerId, String idempotencyKey);
 }

@@ -2,7 +2,6 @@ package com.bankapp.payments.e2e;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bankapp.TestcontainersConfiguration;
 import com.bankapp.accounts.api.dto.AccountResponse;
 import com.bankapp.payments.domain.TransferRepository;
 import java.math.BigDecimal;
@@ -15,13 +14,12 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import com.bankapp.AbstractE2ETest;
+import com.bankapp.auth.api.dto.AuthResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Two identical requests in flight at once — the case the unique index exists for.
@@ -37,29 +35,26 @@ import org.springframework.test.web.servlet.client.RestTestClient;
  * either status. When the retry wrapper lands, tighten the status assertion to
  * 201 and this test will already be guarding the safety half.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(TestcontainersConfiguration.class)
-@AutoConfigureRestTestClient
-public class ConcurrentTransferE2ETest {
+public class ConcurrentTransferE2ETest extends AbstractE2ETest {
 
-    @Autowired
-    private RestTestClient client;
+    private AuthResponse session;
+
+    @BeforeEach
+    void registerCustomer() {
+        session = registerNewUser();
+    }
 
     @Autowired
     private TransferRepository transfers;
-
-    private static final String DEV_USER_ID =
-        "11111111-1111-1111-1111-111111111111";
 
     private AccountResponse openAccount() {
         return client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(
                 Map.of(
-                    "ownerId",
-                    DEV_USER_ID,
                     "type",
                     "CHECKING",
                     "currencyCode",
@@ -79,6 +74,7 @@ public class ConcurrentTransferE2ETest {
         client
             .post()
             .uri("/api/accounts/" + account.id() + "/deposit")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("amount", new BigDecimal(amount), "currencyCode", "USD"))
             .exchange()
@@ -102,6 +98,7 @@ public class ConcurrentTransferE2ETest {
         return client
             .post()
             .uri("/api/payments/transfers")
+            .header("Authorization", bearer(session))
             .contentType(MediaType.APPLICATION_JSON)
             .header("Idempotency-Key", idempotencyKey)
             .body(body)
@@ -115,6 +112,7 @@ public class ConcurrentTransferE2ETest {
         AccountResponse account = client
             .get()
             .uri("/api/accounts/" + accountId)
+            .header("Authorization", bearer(session))
             .exchange()
             .expectStatus()
             .isOk()
@@ -166,7 +164,7 @@ public class ConcurrentTransferE2ETest {
         assertThat(balanceOf(to.id())).isEqualByComparingTo("25.00");
 
         // Exactly one row carries the key — the unique index did its job.
-        assertThat(transfers.findByIdempotencyKey(key)).isPresent();
+        assertThat(transfers.findByCallerIdAndIdempotencyKey(userId(session), key)).isPresent();
 
         // At least one caller was told it worked.
         assertThat(statuses).contains(201);

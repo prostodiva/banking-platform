@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -24,8 +23,6 @@ class ReportsE2ETest extends AbstractE2ETest {
 
     private static final String PASSWORD = "correct horse battery";
 
-    @Autowired
-    private RestTestClient client;
 
     private AuthResponse register() {
         return client
@@ -45,13 +42,13 @@ class ReportsE2ETest extends AbstractE2ETest {
             .getResponseBody();
     }
 
-    private AccountResponse openAccount(UUID ownerId) {
+    private AccountResponse openAccount(AuthResponse owner) {
         return client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(owner))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "ownerId", ownerId.toString(),
                 "type", "CHECKING",
                 "currencyCode", "USD"
             ))
@@ -63,10 +60,11 @@ class ReportsE2ETest extends AbstractE2ETest {
             .getResponseBody();
     }
 
-    private void deposit(UUID accountId, String amount) {
+    private void deposit(AuthResponse owner, UUID accountId, String amount) {
         client
             .post()
             .uri("/api/accounts/" + accountId + "/deposit")
+            .header("Authorization", bearer(owner))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("amount", new BigDecimal(amount), "currencyCode", "USD"))
             .exchange()
@@ -74,10 +72,11 @@ class ReportsE2ETest extends AbstractE2ETest {
             .isOk();
     }
 
-    private void withdraw(UUID accountId, String amount) {
+    private void withdraw(AuthResponse owner, UUID accountId, String amount) {
         client
             .post()
             .uri("/api/accounts/" + accountId + "/withdraw")
+            .header("Authorization", bearer(owner))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("amount", new BigDecimal(amount), "currencyCode", "USD"))
             .exchange()
@@ -85,7 +84,7 @@ class ReportsE2ETest extends AbstractE2ETest {
             .isOk();
     }
 
-    private void transfer(UUID from, UUID to, String amount) {
+    private void transfer(AuthResponse sender, UUID from, UUID to, String amount) {
         Map<String, Object> body = new HashMap<>();
         body.put("fromAccountId", from);
         body.put("toAccountId", to);
@@ -95,6 +94,7 @@ class ReportsE2ETest extends AbstractE2ETest {
         client
             .post()
             .uri("/api/payments/transfers")
+            .header("Authorization", bearer(sender))
             .contentType(MediaType.APPLICATION_JSON)
             .header("Idempotency-Key", UUID.randomUUID().toString())
             .body(body)
@@ -161,9 +161,9 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void statementShowsDepositsWithdrawalsAndReconciles() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
-        deposit(account.id(), "1000");
-        withdraw(account.id(), "250");
+        AccountResponse account = openAccount(user);
+        deposit(user, account.id(), "1000");
+        withdraw(user, account.id(), "250");
 
         StatementResponse statement = statement(user.accessToken(), account.id(), YearMonth.now());
 
@@ -185,8 +185,8 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void statementForEmptyMonthIsZeroedAndEmpty() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
-        deposit(account.id(), "500");
+        AccountResponse account = openAccount(user);
+        deposit(user, account.id(), "500");
 
         StatementResponse statement = statement(
             user.accessToken(), account.id(), YearMonth.now().minusMonths(2)
@@ -202,10 +202,10 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void historyIsNewestFirst() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
-        deposit(account.id(), "500");
-        withdraw(account.id(), "100");
-        deposit(account.id(), "50");
+        AccountResponse account = openAccount(user);
+        deposit(user, account.id(), "500");
+        withdraw(user, account.id(), "100");
+        deposit(user, account.id(), "50");
 
         List<TransactionEntryResponse> entries = history(
             user.accessToken(), account.id(),
@@ -223,8 +223,8 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void historyForEmptyRangeIsEmptyList() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
-        deposit(account.id(), "500");
+        AccountResponse account = openAccount(user);
+        deposit(user, account.id(), "500");
 
         List<TransactionEntryResponse> entries = history(
             user.accessToken(), account.id(),
@@ -238,11 +238,11 @@ class ReportsE2ETest extends AbstractE2ETest {
     void transferProjectsAnEntryOnBothAccounts() throws Exception {
         AuthResponse sender = register();
         AuthResponse receiver = register();
-        AccountResponse from = openAccount(sender.userId());
-        AccountResponse to = openAccount(receiver.userId());
-        deposit(from.id(), "1000");
+        AccountResponse from = openAccount(sender);
+        AccountResponse to = openAccount(receiver);
+        deposit(sender, from.id(), "1000");
 
-        transfer(from.id(), to.id(), "300");
+        transfer(sender, from.id(), to.id(), "300");
 
         List<TransactionEntryResponse> senderEntries = awaitHistory(
             sender.accessToken(), from.id(),
@@ -268,7 +268,7 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void futureMonthIsRejected() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
+        AccountResponse account = openAccount(user);
 
         statementResponse(user.accessToken(), account.id(), YearMonth.now().plusMonths(1))
             .expectStatus()
@@ -278,7 +278,7 @@ class ReportsE2ETest extends AbstractE2ETest {
     @Test
     void fromAfterToIsRejected() {
         AuthResponse user = register();
-        AccountResponse account = openAccount(user.userId());
+        AccountResponse account = openAccount(user);
 
         historyResponse(
             user.accessToken(), account.id(),
@@ -292,8 +292,8 @@ class ReportsE2ETest extends AbstractE2ETest {
     void otherCustomersAccountIsNotFound() {
         AuthResponse owner = register();
         AuthResponse other = register();
-        AccountResponse account = openAccount(owner.userId());
-        deposit(account.id(), "500");
+        AccountResponse account = openAccount(owner);
+        deposit(owner, account.id(), "500");
 
         statementResponse(other.accessToken(), account.id(), YearMonth.now())
             .expectStatus()

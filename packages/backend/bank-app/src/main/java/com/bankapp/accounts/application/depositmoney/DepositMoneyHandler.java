@@ -30,6 +30,7 @@ public class DepositMoneyHandler {
     public AccountView handle(DepositMoneyCommand command) {
         Account account = accounts
             .findById(command.accountId())
+            .filter(a -> a.isOwnedBy(command.callerId()))
             .orElseThrow(() ->
                 new AccountNotFoundException(command.accountId())
             );
