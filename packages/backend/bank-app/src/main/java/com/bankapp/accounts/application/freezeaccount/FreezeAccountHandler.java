@@ -28,6 +28,7 @@ public class FreezeAccountHandler {
     public AccountView handle(FreezeAccountCommand command) {
         Account account = accounts
             .findById(command.accountId())
+            .filter(a -> a.isOwnedBy(command.callerId()))
             .orElseThrow(() ->
                 new AccountNotFoundException(command.accountId())
             );

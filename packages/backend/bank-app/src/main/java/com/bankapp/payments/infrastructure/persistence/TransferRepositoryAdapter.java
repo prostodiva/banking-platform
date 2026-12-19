@@ -26,7 +26,10 @@ class TransferRepositoryAdapter implements TransferRepository {
     }
 
     @Override
-    public Optional<Transfer> findByIdempotencyKey(String idempotencyKey) {
-        return jpa.findByIdempotencyKey(idempotencyKey);
+    public Optional<Transfer> findByCallerIdAndIdempotencyKey(
+        UUID callerId,
+        String idempotencyKey
+    ) {
+        return jpa.findByCallerIdAndIdempotencyKey(callerId, idempotencyKey);
     }
 }

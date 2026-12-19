@@ -6,6 +6,17 @@ GitHub and in most Markdown viewers.
 Layer legend used throughout:
 **api** → **application** → **domain** ← **infrastructure**
 
+Since slice 5 (2026-12-19), every request first passes the **Spring Security
+filter chain**: the JWT is validated and the caller's identity is read from
+the token `sub` before the DispatcherServlet ever sees the request. No token
+or a bad token → 401 `ProblemDetail`, controller never invoked (NFR-11).
+
+## 3. Foreign-key violation → 409 (the translation chain)
+
+Since slice 5 the owner comes from the token, so a client can no longer cause
+this. It remains reachable only if a user is deleted while their access token
+is still valid — the FK is the backstop, and this is the chain it travels.
+
 ---
 
 ## 1. Open account — happy path

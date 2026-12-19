@@ -52,6 +52,14 @@ class AccountTest {
     }
 
     @Test
+    void isOwnedByOnlyForTheOwner() {
+        Account account = activeAccount();
+
+        assertThat(account.isOwnedBy(OWNER)).isTrue();
+        assertThat(account.isOwnedBy(UUID.randomUUID())).isFalse();
+    }
+
+    @Test
     void openRejectsInvalidCurrency() {
         assertThatThrownBy(() ->
             Account.open(

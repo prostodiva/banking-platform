@@ -6,5 +6,5 @@ import com.bankapp.shared.domain.Money;
 
 public interface AccountLedger {
 
-	void moveMoney(UUID fromAccountId, UUID toAccountId, Money amount);
+	void moveMoney(UUID fromAccountId, UUID toAccountId, Money amount, UUID requiredOwnerOfSource);
 }

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 class TransferMoneyHandlerTest {
 
+    private static final UUID CALLER = UUID.randomUUID();
     private static final UUID FROM = UUID.randomUUID();
     private static final UUID TO = UUID.randomUUID();
     private static final String KEY = "idem-key-1";
@@ -29,7 +30,7 @@ class TransferMoneyHandlerTest {
     private final List<Movement> movements = new ArrayList<>();
 
     /** What the ledger was asked to do — the port is the only view of accounts. */
-    private record Movement(UUID from, UUID to, Money amount) {}
+    private record Movement(UUID from, UUID to, Money amount, UUID requiredOwnerOfSource) {}
 
     private RuntimeException ledgerFailure;
 
@@ -46,20 +47,24 @@ class TransferMoneyHandlerTest {
         }
 
         @Override
-        public Optional<Transfer> findByIdempotencyKey(String idempotencyKey) {
+        public Optional<Transfer> findByCallerIdAndIdempotencyKey(
+            UUID callerId,
+            String idempotencyKey
+        ) {
             return saved
                 .values()
                 .stream()
+                .filter(t -> t.getCallerId().equals(callerId))
                 .filter(t -> t.getIdempotencyKey().equals(idempotencyKey))
                 .findFirst();
         }
     };
 
-    private final AccountLedger ledger = (from, to, amount) -> {
+    private final AccountLedger ledger = (from, to, amount, requiredOwnerOfSource) -> {
         if (ledgerFailure != null) {
             throw ledgerFailure;
         }
-        movements.add(new Movement(from, to, amount));
+        movements.add(new Movement(from, to, amount, requiredOwnerOfSource));
     };
 
     private final TransferMoneyHandler handler = new TransferMoneyHandler(
@@ -70,6 +75,7 @@ class TransferMoneyHandlerTest {
 
     private static TransferMoneyCommand command(String amount, String key) {
         return new TransferMoneyCommand(
+            CALLER,
             FROM,
             TO,
             new BigDecimal(amount),
@@ -87,7 +93,7 @@ class TransferMoneyHandlerTest {
         assertThat(result.toAccountId()).isEqualTo(TO);
         assertThat(result.amount()).isEqualByComparingTo("25.00");
         assertThat(movements).containsExactly(
-            new Movement(FROM, TO, new Money(new BigDecimal("25.00"), "USD"))
+            new Movement(FROM, TO, new Money(new BigDecimal("25.00"), "USD"), CALLER)
         );
     }
 
@@ -162,6 +168,7 @@ class TransferMoneyHandlerTest {
     @Test
     void aRejectedRequestNeverReachesTheLedger() {
         TransferMoneyCommand sameAccount = new TransferMoneyCommand(
+            CALLER,
             FROM,
             FROM,
             new BigDecimal("25.00"),

@@ -6,5 +6,5 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 interface TransferJpaRepository extends JpaRepository<Transfer, UUID> {
-    Optional<Transfer> findByIdempotencyKey(String idempotencyKey);
+    Optional<Transfer> findByCallerIdAndIdempotencyKey(UUID callerId, String idempotencyKey);
 }

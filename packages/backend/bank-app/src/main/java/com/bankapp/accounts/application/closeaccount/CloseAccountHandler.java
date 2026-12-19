@@ -28,6 +28,7 @@ public class CloseAccountHandler {
     public AccountView handle(CloseAccountCommand command) {
         Account account = accounts
             .findById(command.accountId())
+            .filter(a -> a.isOwnedBy(command.callerId()))
             .orElseThrow(() -> new AccountNotFoundException(command.accountId()));
 
         account.close();

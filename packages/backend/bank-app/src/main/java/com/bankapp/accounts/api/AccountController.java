@@ -30,6 +30,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import com.bankapp.accounts.application.getaccount.GetAccountQuery;
+
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
@@ -62,11 +66,12 @@ public class AccountController {
 
     @PostMapping
     public ResponseEntity<AccountResponse> open(
+        @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody OpenAccountRequest request
     ) {
         OpenAccountResult result = openAccount.handle(
             new OpenAccountCommand(
-                request.ownerId(),
+                UUID.fromString(jwt.getSubject()),
                 request.type(),
                 request.currencyCode()
             )
@@ -82,34 +87,37 @@ public class AccountController {
      * answers with a ProblemDetail body like every other error in this API.
      */
     @GetMapping("/{id}")
-    public ResponseEntity<AccountResponse> get(@PathVariable UUID id) {
+    public ResponseEntity<AccountResponse> get(
+        @PathVariable UUID id,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
         AccountView view = getAccount
-            .handle(id)
+            .handle(new GetAccountQuery(id, UUID.fromString(jwt.getSubject())))
             .orElseThrow(() -> new AccountNotFoundException(id));
 
-        return ResponseEntity.ok(AccountResponse.from(view));
+            return ResponseEntity.ok(AccountResponse.from(view));
     }
 
     @PostMapping("/{id}/freeze")
-    public ResponseEntity<AccountResponse> freeze(@PathVariable UUID id) {
-        AccountView view = freezeAccount.handle(new FreezeAccountCommand(id));
+    public ResponseEntity<AccountResponse> freeze(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        AccountView view = freezeAccount.handle(new FreezeAccountCommand(id, UUID.fromString(jwt.getSubject())));
 
         return ResponseEntity.ok(AccountResponse.from(view));
     }
 
     @PostMapping("/{id}/unfreeze")
-    public ResponseEntity<AccountResponse> unfreeze(@PathVariable UUID id) {
+    public ResponseEntity<AccountResponse> unfreeze(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         AccountView view = unfreezeAccount.handle(
-            new UnfreezeAccountCommand(id)
+            new UnfreezeAccountCommand(id, UUID.fromString(jwt.getSubject()))
         );
 
         return ResponseEntity.ok(AccountResponse.from(view));
     }
 
     @PostMapping("/{id}/close")
-    public ResponseEntity<AccountResponse> close(@PathVariable UUID id) {
+    public ResponseEntity<AccountResponse> close(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         AccountView view = closeAccount.handle(
-            new CloseAccountCommand(id)
+            new CloseAccountCommand(id, UUID.fromString(jwt.getSubject()))
         );
 
         return ResponseEntity.ok(AccountResponse.from(view));
@@ -117,11 +125,11 @@ public class AccountController {
 
     @PostMapping("/{id}/deposit")
     public ResponseEntity<AccountResponse> deposit(
-        @PathVariable UUID id,
+        @PathVariable UUID id,  @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody AmountRequest request
     ) {
         AccountView view = depositMoney.handle(
-            new DepositMoneyCommand(id, request.amount(), request.currencyCode())
+            new DepositMoneyCommand(id, UUID.fromString(jwt.getSubject()), request.amount(), request.currencyCode())
         );
 
         return ResponseEntity.ok(AccountResponse.from(view));
@@ -129,12 +137,12 @@ public class AccountController {
 
     @PostMapping("/{id}/withdraw")
     public ResponseEntity<AccountResponse> withdraw(
-        @PathVariable UUID id,
+        @PathVariable UUID id,  @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody AmountRequest request
     ) {
         AccountView view = withdrawMoney.handle(
             new WithdrawMoneyCommand(
-                id,
+                id, UUID.fromString(jwt.getSubject()),
                 request.amount(),
                 request.currencyCode()
             )

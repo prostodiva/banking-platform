@@ -69,11 +69,14 @@ body or a path parameter the client chose**. A client cannot open an account for
 another `ownerId`, or deposit into an account it does not own, by editing JSON.
 Enforced by: `anyRequest().authenticated()` as the terminal rule in the filter
 chain (not `permitAll`), `ownerId` removed from `OpenAccountRequest`, ownership
-checks in the handler, and an E2E test per endpoint asserting 403 when the token
-belongs to someone else.
+checks in the handler, and an E2E test per endpoint asserting 404 — not 403,
+which would confirm the resource exists — when the token belongs to someone else.
 
-Until slice 5 lands this is knowingly violated — `ownerId` is a request field
-today. That is the retrofit, and the test that proves it is what closes it.
+Done 2026-12-19 (slice 5 retrofit, issue #19): the two `permitAll` lines are
+deleted from `SecurityConfig`, `ownerId` comes from the token `sub`, and every
+endpoint in slices 1–4 has an E2E test proving another user's token gets 404
+and no token gets 401. Idempotency keys became scoped per caller in the same
+slice — `(caller_id, idempotency_key)` — as ADR-003 decision 7 promised.
 
 **NFR-12 — No administrative surface is reachable.** Operational endpoints
 (Spring Actuator, and anything like it added later) expose configuration, heap

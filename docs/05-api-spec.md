@@ -9,18 +9,23 @@ Conventions, applying to every endpoint:
 - Creation returns **201 + Location header**; state transitions are `POST` on a
   sub-resource (`POST /api/accounts/{id}/freeze`), not PUT of the whole resource.
 - IDs are UUIDs; unknown UUID → 404.
+- Every endpoint requires `Authorization: Bearer <access token>` except
+  register, login and refresh. Missing or invalid token → 401 `ProblemDetail`.
+  Identity comes from the token `sub` only — never from a request field (NFR-11).
+- 404 covers both "no such resource" and "not yours" — the two responses are
+  identical on purpose. 403 would confirm the resource exists.
 
 ## Accounts
 
 | Method | Path                          | Request body                                                           | Success                           | Errors                                                                   | FR        |
 | ------ | ----------------------------- | ---------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------ | --------- |
-| POST   | `/api/accounts`               | `{ownerId: UUID, type: "CHECKING"\|"SAVINGS", currencyCode: ISO-4217}` | 201 + `Location`, AccountResponse | 400 invalid field; 409 unknown owner                                     | FR-ACC-01 |
-| GET    | `/api/accounts/{id}`          | -                                                                      | 200, AccountResponse              | 404 unknown account                                                      | FR-ACC-02 |
-| POST   | `/api/accounts/{id}/freeze`   | -                                                                      | 200, AccountResponse              | 404 unknown account id; 409 freezing a non-active account                | FR-ACC-03 |
-| POST   | `/api/accounts/{id}/unfreeze` | -                                                                      | 200 AccountResponse               | 404 unknown account id; 409 - unfreezing a non-frozen account            | FR-ACC-04 |
-| POST   | `/api/accounts/{id}/close`    | -                                                                      | 200, AccountResponse              | 404 unknown account id; 409 non-zero balance; 409 account already CLOSED | FR-ACC-05 |
-| POST | `/api/accounts/{id}/deposit` | AmountRequest | 200, AccountResponse | 404 unknown account id; 400 non-positive amount; 409 account is not active; 400 currency mismatch | FR-ACC-06 |
-| POST | `/api/accounts/{id}/withdraw` | AmountRequest | 200, AccountResponse | 404 unknown account id; 400 non-positive amount; 409 account is not active; 409 insufficient funds; 400 currency mismatch | FR-ACC-07 |
+| POST   | `/api/accounts`               | `{type: "CHECKING"\|"SAVINGS", currencyCode: ISO-4217}` | 201 + `Location`, AccountResponse | 400 invalid field; 401 missing/invalid token                                     | FR-ACC-01 |
+| GET    | `/api/accounts/{id}`          | -                                                                      | 200, AccountResponse              | 401 missing/invalid token; 404 unknown account or not owned by the caller                                                      | FR-ACC-02 |
+| POST   | `/api/accounts/{id}/freeze`   | -                                                                      | 200, AccountResponse              | 401 missing/invalid token; 404 unknown account id or not owned by the caller; 409 freezing a non-active account                | FR-ACC-03 |
+| POST   | `/api/accounts/{id}/unfreeze` | -                                                                      | 200 AccountResponse               | 401 missing/invalid token; 404 unknown account id or not owned by the caller; 409 - unfreezing a non-frozen account            | FR-ACC-04 |
+| POST   | `/api/accounts/{id}/close`    | -                                                                      | 200, AccountResponse              | 401 missing/invalid token; 404 unknown account id or not owned by the caller; 409 non-zero balance; 409 account already CLOSED | FR-ACC-05 |
+| POST | `/api/accounts/{id}/deposit` | AmountRequest | 200, AccountResponse | 401 missing/invalid token; 404 unknown account id or not owned by the caller; 400 non-positive amount; 409 account is not active; 400 currency mismatch | FR-ACC-06 |
+| POST | `/api/accounts/{id}/withdraw` | AmountRequest | 200, AccountResponse | 401 missing/invalid token; 404 unknown account id or not owned by the caller; 400 non-positive amount; 409 account is not active; 409 insufficient funds; 400 currency mismatch | FR-ACC-07 |
 
 **AccountResponse** (shared by all account endpoints):
 
@@ -50,14 +55,14 @@ its own, not a sub-resource of either account.
 
 | Method | Path | Request body | Success | Errors | FR |
 | ------ | ---- | ------------ | ------- | ------ | -- |
-| POST | `/api/payments/transfers` | TransferRequest | 201 + `Location`, TransferResponse | 400 currency mismatch; 400 same account transfer; 400 missing an Idempotency-Key header; 400 non-positive amount; 404 unknown account; 409 concurrent modification; 409 insufficient funds; 409 non-active account; 422 same key, diff. body | FR-PAY-01 |
-| GET | `/api/payments/transfers/{id}` | - | 200, TransferResponse | 404 unknown transfer | FR-PAY-02 |
+| POST | `/api/payments/transfers` | TransferRequest | 201 + `Location`, TransferResponse | 401 missing/invalid token; 400 currency mismatch; 400 same account transfer; 400 missing an Idempotency-Key header; 400 non-positive amount; 404 unknown account or source account not owned by the caller; 409 concurrent modification; 409 insufficient funds; 409 non-active account; 422 same key, diff. body | FR-PAY-01 |
+| GET | `/api/payments/transfers/{id}` | - | 200, TransferResponse | 401 missing/invalid token; 404 unknown transfer or caller owns neither account | FR-PAY-02 |
 
 **Required header** on `POST /api/payments/transfers`:
 
 | Header            | Notes                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Idempotency-Key` | required, client-chosen, ≤ 64 chars; missing → 400. Same key replays the original 201 response; same key + different body → 422 (ADR-003) |
+| `Idempotency-Key` | required, client-chosen, ≤ 64 chars; missing → 400. Keys are scoped per caller — the unique constraint is `(caller_id, idempotency_key)`. Same key replays the original 201 response; same key + different body → 422 (ADR-003) |
 
 **TransferRequest**:
 
@@ -134,8 +139,7 @@ already been used revokes every session that user has.
 
 ### POST /api/auth/logout
 
-**Authenticated.** `Authorization: Bearer <access token>` — the first endpoint in
-this API that requires one.
+**Authenticated.** Authorization: Bearer <access token> required, like every non-public endpoint (NFR-11).
 
 Request: `{ "refreshToken": "<opaque>" }`
 Response 204: no body.

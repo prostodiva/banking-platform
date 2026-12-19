@@ -23,7 +23,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.core.ParameterizedTypeReference;
 
 @Import(NotificationsFailureE2ETest.FailingChannelConfiguration.class)
@@ -41,8 +40,6 @@ class NotificationsFailureE2ETest extends AbstractE2ETest {
         }
     }
 
-    @Autowired
-    private RestTestClient client;
 
     @Autowired
     private KafkaTemplate<String, Object> kafkaTemplate;
@@ -69,9 +66,9 @@ class NotificationsFailureE2ETest extends AbstractE2ETest {
         AccountResponse account = client
             .post()
             .uri("/api/accounts")
+            .header("Authorization", bearer(user))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of(
-                "ownerId", user.userId().toString(),
                 "type", "CHECKING",
                 "currencyCode", "USD"
             ))

@@ -67,7 +67,7 @@ public class TransferOptimisticLockingTest {
             .id();
         if (initialDeposit != null) {
             depositMoney.handle(
-                new DepositMoneyCommand(id, new BigDecimal(initialDeposit), "USD")
+                new DepositMoneyCommand(id, DEV_USER_ID, new BigDecimal(initialDeposit), "USD")
             );
         }
         return id;
@@ -163,6 +163,7 @@ public class TransferOptimisticLockingTest {
             try {
                 transferMoney.handle(
                     new TransferMoneyCommand(
+                        DEV_USER_ID,
                         from,
                         to,
                         new BigDecimal("10.00"),

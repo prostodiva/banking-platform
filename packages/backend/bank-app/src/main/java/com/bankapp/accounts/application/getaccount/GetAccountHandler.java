@@ -16,7 +16,10 @@ public class GetAccountHandler {
     }
 
     @Transactional(readOnly = true)
-    public Optional<AccountView> handle(UUID accountId) {
-        return accounts.findById(accountId).map(AccountView::from);
+    public Optional<AccountView> handle(GetAccountQuery query) {
+        return accounts
+            .findById(query.accountId())
+            .filter(a -> a.isOwnedBy(query.callerId()))
+            .map(AccountView::from);
     }
 }

@@ -68,7 +68,7 @@ public class TransferDeadlockTest {
             .handle(new OpenAccountCommand(DEV_USER_ID, AccountType.CHECKING, "USD"))
             .id();
         depositMoney.handle(
-            new DepositMoneyCommand(id, new BigDecimal(amount), "USD")
+            new DepositMoneyCommand(id, DEV_USER_ID, new BigDecimal(amount), "USD")
         );
         return id;
     }
@@ -122,6 +122,7 @@ public class TransferDeadlockTest {
             try {
                 transferMoney.handle(
                     new TransferMoneyCommand(
+                        DEV_USER_ID,
                         from,
                         to,
                         new BigDecimal("10.00"),
