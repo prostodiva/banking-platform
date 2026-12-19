@@ -88,8 +88,8 @@ can drop tables is common. A boundary table that discusses mTLS but not
 
 | Failure mode | Status here | Lands in |
 |---|---|---|
-| Backend trusts client-supplied identity | **open** — `ownerId` is a request field, no ownership check on `{id}` | slice 5, NFR-11 |
-| API with no authentication | **partly closed** — tokens are minted and verified, and `/api/auth/logout` is authenticated; slices 1–4 are still whitelisted in `SecurityConfig` | slice 5, NFR-11 |
+| Backend trusts client-supplied identity | **closed** 2026-12-19 — `ownerId` removed from the request, identity from token `sub`, ownership checked on every `{id}` endpoint (404, not 403) | slice 5, NFR-11 |
+| API with no authentication | **closed** 2026-12-19 — `permitAll` deleted for `/api/accounts/**` and `/api/payments/**`; `anyRequest().authenticated()` is the terminal rule | slice 5, NFR-11 |
 | Admin surface exposed (`/actuator/**`) | not exposed — actuator isn't a dependency yet | slice 9, NFR-12 |
 | Secrets in source or config | covered | NFR-08 |
 | No rate limiting on login / payments | not built; Redis already in compose | slice 9, NFR-14 |
@@ -99,14 +99,14 @@ can drop tables is common. A boundary table that discusses mTLS but not
 | Misconfigured object storage | **not applicable** — no blobs, none planned (docs/01) | — |
 | Input validation | `@Valid` on every request body; `Money` enforces scale | done, NFR-01/05 |
 
-Two of those are open in the code right now, and they are worth naming precisely
-because they sound like the same problem and are not.
+One of those is open in the code right now, and it is worth naming precisely
+because it is not the same problem as the one slice 5 just closed.
 
 **Client-supplied identity is authorization, not validation.** `@Valid` proves
 `ownerId` is a well-formed UUID. It cannot prove it is *your* UUID. This is
 IDOR — insecure direct object reference — and it is the most common serious API
 flaw in the wild, because validation frameworks give a false sense of coverage.
-The fix is not a stricter annotation; it is that after slice 5 the field stops
+The fix was not a stricter annotation; it was that after slice 5 the field stopped
 existing in the request and comes from the token instead.
 
 **Over-privileged credentials are a blast-radius problem.** Splitting the Flyway

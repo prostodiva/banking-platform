@@ -10,69 +10,78 @@ requirement → test traceability loop. Write the entry _before_ coding the slic
 
 **FR-ACC-01 — Open account**
 
-- Actor: API client (authenticated customer once the auth slice exists)
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts`
-- Preconditions: owner (user) exists; type is CHECKING or SAVINGS; currency is a 3-letter ISO code
+- Preconditions: type is CHECKING or SAVINGS; currency is a 3-letter ISO code.
+  The owner is the caller, taken from the token `sub` — never a request field
 - Postconditions: account persisted with unique 10-digit account number, status ACTIVE,
   zero balance in the requested currency; `AccountOpened` published; response 201 + Location header
-- Errors: 400 missing/invalid field (ownerId, type, currencyCode); 409 unknown owner
+- Errors: 400 missing/invalid field (type, currencyCode); 401 missing/invalid access token.
+  The former 409 unknown-owner error was deleted in the slice 5 retrofit (2026-12-19):
+  it became unreachable the moment the owner came from the token
 - Covered by: `OpenAccountE2ETest`, `AccountTest`
 
 **FR-ACC-02 — View account**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `GET /api/accounts/{id}`
-- Preconditions: none
+- Preconditions: the account belongs to the caller
 - Postconditions: 200 with account representation (id, accountNumber, type, status, balance, currency)
-- Errors: 404 unknown account id
+- Errors: 401 missing/invalid access token; 404 unknown account id **or account not owned
+  by the caller** — the two are indistinguishable on purpose, 403 would confirm the account exists
 - Covered by: `OpenAccountE2ETest`
 
 **FR-ACC-03 - Freeze account**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts/{id}/freeze`
-- Preconditions: AccountStatus.ACTIVE
+- Preconditions: the account belongs to the caller; AccountStatus.ACTIVE
 - Postconditions: 200 with AccountStatus.FROZEN
-- Errors: 404 unknown account id; 409 - freezing a non-active account
+- Errors: 401 missing/invalid access token; 404 unknown account id or not owned by the
+  caller; 409 - freezing a non-active account
 - Covered by: `FreezeAccountE2ETest`
 
 **FR-ACC-04 - Unfreeze account**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts/{id}/unfreeze`
-- Preconditions: AccountStatus.FROZEN
-- Postconditions: 200 with AccountStatus.ACTIVE; AccountUnfrozen pushlished
-- Errors: 404 unknown account id; 409 - unfreezing a non-frozen account
+- Preconditions: the account belongs to the caller; AccountStatus.FROZEN
+- Postconditions: 200 with AccountStatus.ACTIVE; AccountUnfrozen published
+- Errors: 401 missing/invalid access token; 404 unknown account id or not owned by the
+  caller; 409 - unfreezing a non-frozen account
 - Covered by: `UnfreezeAccountE2ETest`
 
 **FR-ACC-05 - Close account**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts/{id}/close`
-- Preconditions: AccountStatus.ACTIVE or FROZEN; balance is zero
+- Preconditions: the account belongs to the caller; AccountStatus.ACTIVE or FROZEN; balance is zero
 - Postconditions: 200 with AccountStatus.CLOSED
-- Errors: 404 unknown account id; 409 non-zero balance; 409 account already CLOSED
+- Errors: 401 missing/invalid access token; 404 unknown account id or not owned by the
+  caller; 409 non-zero balance; 409 account already CLOSED
 - Covered by: `CloseAccountE2ETest`
 
 
 **FR-ACC-06 - Deposit**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts/{id}/deposit`
-- Preconditions: AccountStatus.ACTIVE; amount is positive; the currency matches the account
+- Preconditions: the account belongs to the caller; AccountStatus.ACTIVE; amount is positive; the currency matches the account
 - Postconditions: 200 with updated balance; MoneyDeposited published
-- Errors: 404 unknown account id; 400 non-positive amount; 409 account is not active; 400 currency mismatch
+- Errors: 401 missing/invalid access token; 404 unknown account id or not owned by the
+  caller; 400 non-positive amount; 409 account is not active; 400 currency mismatch
 - Covered by `DepositMoneyE2ETest`
 
 
 **FR-ACC-07 - Withdraw**
 
-- Actor: API client
+- Actor: authenticated customer
 - Trigger: `POST /api/accounts/{id}/withdraw`
-- Preconditions: AccountStatus.ACTIVE; amount is positive; the currency matches the account
+- Preconditions: the account belongs to the caller; AccountStatus.ACTIVE; amount is positive; the currency matches the account
 - Postconditions: 200 with updated balance; MoneyWithdrawn published
-- Errors: 404 unknown account id; 400 non-positive amount; 409 account is not active; 409 insufficient funds;
-400 currency mismatch
+- Errors: 401 missing/invalid access token; 404 unknown account id or not owned by the
+  caller; 400 non-positive amount; 409 account is not active; 409 insufficient funds;
+  400 currency mismatch
 - Covered by `WithdrawMoneyE2ETest`
 
 
@@ -156,9 +165,9 @@ Admin user management (`POST /api/admin/users`, ADR-004 decision 5) has no FR
 yet — the bootstrap admin covers slice 5. It gets FR-AUTH-05 when a second admin
 is actually needed.
 
-**Retrofit — not an FR.** Every endpoint in slices 1–4 becomes authenticated and
-`ownerId` moves from the request body to the token `sub`. That is NFR-11, and it
-changes FR-ACC-01: the 409 unknown-owner error becomes unreachable.
+**Retrofit — not an FR.** Done 2026-12-19 (issue #19): every endpoint in slices 1–4 is
+authenticated and `ownerId` comes from the token `sub`. That was NFR-11, and it changed
+FR-ACC-01: the 409 unknown-owner error became unreachable and was deleted with its test.
 
 ### FR-FRAUD-01 — Flag large payments and raise a fraud alert
 
